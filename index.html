@@ -842,6 +842,7 @@ function checkRetour(){
   clearTimeout(rt);rt=setTimeout(()=>{
     const num=document.getElementById('r-num').value.trim().toUpperCase();
     const z=document.getElementById('r-result');
+    document.getElementById('r-sig-zone').style.display='none';
     if(!num){z.innerHTML='';return;}
     if(!DB.emprunts||!DB.emprunts.length){
       z.innerHTML='<div class="al al-warn">⚠️ Chargement en cours… Réessayez dans un instant.</div>';
@@ -850,8 +851,21 @@ function checkRetour(){
     const emp=DB.emprunts.find(e=>e.itemId&&e.itemId.toUpperCase()===num);
     if(!emp){z.innerHTML='<div class="al al-warn">⚠️ Aucun emprunt en cours pour "'+num+'".</div>';return;}
     const j=jdiff(emp.date);
-    z.innerHTML='<div class="al al-info">📋 <div><strong>'+emp.itemId+'</strong> ('+emp.type+') — Sorti depuis <strong>'+j+' jours</strong><br>Emprunteur : '+emp.nom+' '+emp.prenom+' — '+(emp.societe||'-')+'<br><span class="muted">Depuis le '+fd(emp.date)+'</span></div></div><button class="btn bs" onclick="doRetour(\''+emp.id+'\')">✅ Confirmer le retour</button>';
+    z.innerHTML='<div class="al al-info">📋 <div><strong>'+emp.itemId+'</strong> ('+emp.type+') — Sorti depuis <strong>'+j+' jours</strong><br>Emprunteur : '+emp.nom+' '+emp.prenom+' — '+(emp.societe||'-')+'<br><span class="muted">Depuis le '+fd(emp.date)+'</span></div></div>';
+    afficherSignatureRetour(emp.id);
   },350);
+}
+function afficherSignatureRetour(empId){
+  const zone=document.getElementById('r-sig-zone');
+  zone.style.display='block';
+  clearSig('sig-ret');
+  requestAnimationFrame(()=>initSig('sig-ret')); // dimensionner une fois visible
+  let btn=document.getElementById('r-confirm');
+  if(!btn){
+    btn=document.createElement('button'); btn.id='r-confirm'; btn.className='btn bs'; btn.style.marginTop='12px';
+    btn.textContent='✅ Confirmer le retour'; zone.appendChild(btn);
+  }
+  btn.onclick=async()=>{btn.disabled=true;try{await confirmerRetourAvecSig(empId);}finally{btn.disabled=false;}};
 }
 async function confirmerRetourAvecSig(empId){
   const sigRet = getSigData('sig-ret');
@@ -979,14 +993,19 @@ function retourModal(itemId,nom,prenom,jours,dateFr){
   info.appendChild(document.createElement('br'));
   info.appendChild(document.createTextNode('Depuis '+jours+' jours ('+dateFr+')'));
   const row=document.createElement('div'); row.className='btn-row';
-  const ok=document.createElement('button'); ok.className='btn bs'; ok.textContent='✅ Confirmer';
+  const ok=document.createElement('button'); ok.className='btn bs'; ok.textContent='✍️ Signer et confirmer';
   ok.addEventListener('click',()=>doRetourDirect(itemId));
   const no=document.createElement('button'); no.className='btn bg'; no.textContent='Annuler';
   no.addEventListener('click',()=>cm('m-retour'));
   row.append(ok,no); c.append(info,row);
   document.getElementById('m-retour').classList.add('open');
 }
-async function doRetourDirect(itemId){const emp=DB.emprunts.find(e=>(e.itemId||e.item_id)===itemId);if(emp){await doRetour(emp.id);renderInv();cm('m-retour');}}
+async function doRetourDirect(itemId){
+  cm('m-retour');
+  if(window.innerWidth<=768 && typeof goMobile==='function') goMobile(null,'retour'); else go({target:null},'retour');
+  document.getElementById('r-num').value=itemId;
+  checkRetour();
+}
 
 // ═══ QR ═══
 function renderQR(){
@@ -1152,6 +1171,9 @@ function initSig(canvasId) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  sigStates[canvasId] = true;
+  if (canvas.dataset.bound) return; // écouteurs déjà en place
+  canvas.dataset.bound = '1';
   let drawing = false, lastX = 0, lastY = 0;
 
   function getPos(e) {
